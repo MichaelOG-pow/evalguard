@@ -4,7 +4,7 @@
 > judges every answer with cited reasons, proposes a targeted prompt fix, re-runs the **same** suite, and proves
 > with a before/after **regression diff** whether the fix actually helped - or silently broke something that used to pass.
 
-**Live demo:** _add your deployed URL here_  ·  **Demo Mode needs no API key** - judges can run the whole pipeline instantly.
+**Live demo:** [https://evalguard.onrender.com](https://evalguard.onrender.com)  ·  **Demo Mode needs no API key** - judges can run the whole pipeline instantly.
 
 ---
 
