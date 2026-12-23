@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: evalguard
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: EVALGUARD_MAX_CONCURRENCY
+        value: "4"

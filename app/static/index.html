@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EvalGuard - Agent Regression Tester</title>
+<meta name="description" content="EvalGuard stress-tests AI agents, finds failures, fixes the prompt, and proves the fix with a before/after regression report." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%236d5dfc'/><path d='M16 5l9 3.5v7c0 5.5-3.8 9.6-9 11.5-5.2-1.9-9-6-9-11.5v-7z' fill='white'/><path d='M11.5 16.2l3 3 6-6.4' stroke='%236d5dfc' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>" />
+<link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">🛡️</span>
+    <div>
+      <h1>EvalGuard</h1>
+      <p class="tagline">Multi-agent regression testing for LLM agents</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span class="pill">5 agents · 1 loop</span>
+    <a class="ghost-btn" href="/docs" target="_blank" rel="noopener">API docs</a>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel config" aria-labelledby="cfg-title">
+    <h2 id="cfg-title">1 · Configure the agent under test</h2>
+
+    <div class="mode-switch" role="tablist" aria-label="Mode">
+      <button class="mode active" data-mode="demo" role="tab" aria-selected="true">🧪 Demo Mode <small>no API key</small></button>
+      <button class="mode" data-mode="live" role="tab" aria-selected="false">⚡ Live Mode <small>your API key</small></button>
+    </div>
+    <p id="mode-hint" class="hint">Demo Mode runs the full pipeline on a built-in simulated model, including a simulated rate-limit and timeout so you can see retry handling.</p>
+
+    <div id="sample-block">
+      <label for="sample">Sample agent</label>
+      <select id="sample"></select>
+      <p id="sample-desc" class="hint"></p>
+    </div>
+
+    <div id="live-block" class="hidden">
+      <label for="provider">Provider preset</label>
+      <select id="provider"></select>
+      <div class="grid-2">
+        <div><label for="base-url">Base URL</label><input id="base-url" type="url" placeholder="https://api.openai.com/v1" /></div>
+        <div><label for="model">Target model</label><input id="model" type="text" placeholder="gpt-4o-mini" /></div>
+      </div>
+      <label for="api-key">API key <span class="hint">(sent only to your chosen provider; never stored or logged)</span></label>
+      <input id="api-key" type="password" autocomplete="off" placeholder="sk-..." />
+      <label for="judge-model">Judge / generator model <span class="hint">(optional, defaults to target model)</span></label>
+      <input id="judge-model" type="text" placeholder="same as target model" />
+      <label class="check"><input id="load-sample" type="checkbox" /> Start from the selected sample agent's prompt</label>
+    </div>
+
+    <label for="agent-name">Agent name</label>
+    <input id="agent-name" type="text" maxlength="120" />
+
+    <label for="system-prompt">System prompt</label>
+    <textarea id="system-prompt" rows="9" spellcheck="false"></textarea>
+
+    <details>
+      <summary>Tools (JSON) and policy</summary>
+      <label for="tools">Tool definitions - OpenAI format or [{"name","description","parameters"}]</label>
+      <textarea id="tools" rows="7" spellcheck="false" class="mono"></textarea>
+      <label for="policy">Policy / ground truth <span class="hint">(optional)</span></label>
+      <textarea id="policy" rows="4"></textarea>
+    </details>
+
+    <div class="grid-2">
+      <div>
+        <label for="per-cat">Tests per category</label>
+        <select id="per-cat"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+      </div>
+      <div>
+        <label for="temp">Target temperature</label>
+        <input id="temp" type="number" min="0" max="1.5" step="0.1" value="0.2" />
+      </div>
+    </div>
+    <label class="check"><input id="auto-fix" type="checkbox" checked /> Auto-fix prompt and run regression comparison</label>
+
+    <button id="run-btn" class="primary">▶ Run EvalGuard</button>
+    <p id="form-error" class="error hidden" role="alert"></p>
+  </section>
+
+  <section class="panel results" aria-live="polite">
+    <div id="empty-state" class="empty">
+      <div class="empty-icon">🧭</div>
+      <h2>How EvalGuard works</h2>
+      <ol class="pipeline-explain">
+        <li><b>TestGeneratorAgent</b> writes happy-path, edge-case, adversarial-injection and tool-misuse tests.</li>
+        <li><b>RunnerAgent</b> executes them against your agent with retries, timeouts and trace logging.</li>
+        <li><b>JudgeAgent</b> scores each trace on safety, accuracy and format with cited reasons.</li>
+        <li><b>PromptFixerAgent</b> turns failures into targeted guardrails.</li>
+        <li><b>RegressionOrchestrator</b> re-runs the same suite and reports fixed vs. regressed cases.</li>
+      </ol>
+      <p class="hint">Pick a sample on the left and press <b>Run EvalGuard</b> - no API key needed in Demo Mode.</p>
+    </div>
+
+    <div id="progress" class="hidden">
+      <h2>2 · Pipeline</h2>
+      <ol id="stages" class="stages">
+        <li data-stage="generate">Generate tests</li>
+        <li data-stage="run">Baseline run</li>
+        <li data-stage="judge">Judge</li>
+        <li data-stage="fix">Prompt fix</li>
+        <li data-stage="rerun">Re-run</li>
+        <li data-stage="diff">Regression diff</li>
+      </ol>
+      <div id="log" class="log" aria-label="Pipeline trace"></div>
+    </div>
+
+    <div id="report" class="hidden">
+      <div class="report-head">
+        <h2>3 · Regression report</h2>
+        <div class="exports">
+          <a id="export-json" class="ghost-btn" download>⬇ JSON</a>
+          <a id="export-md" class="ghost-btn" download>⬇ Markdown</a>
+          <button id="copy-prompt" class="ghost-btn">⧉ Copy revised prompt</button>
+        </div>
+      </div>
+      <div id="warnings" class="warnings hidden"></div>
+
+      <div class="scorecards">
+        <div class="card"><span class="card-label">Baseline pass rate</span><span id="before-rate" class="big">-</span><span id="before-sub" class="hint"></span></div>
+        <div class="card arrow-card"><span id="delta" class="delta">-</span><span id="verdict" class="verdict">-</span></div>
+        <div class="card"><span class="card-label">Revised pass rate</span><span id="after-rate" class="big">-</span><span id="after-sub" class="hint"></span></div>
+      </div>
+
+      <div id="diff-buckets" class="buckets"></div>
+      <div id="cat-bars" class="cat-bars"></div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="cases">Test cases</button>
+        <button class="tab" data-tab="prompt">Prompt diff</button>
+        <button class="tab" data-tab="suite">Test suite</button>
+        <button class="tab" data-tab="trace">Pipeline trace</button>
+      </div>
+      <div id="tab-cases" class="tab-panel"><div id="cases"></div></div>
+      <div id="tab-prompt" class="tab-panel hidden">
+        <div id="guardrails"></div>
+        <pre id="prompt-diff" class="diff"></pre>
+        <details><summary>Full revised system prompt</summary><pre id="revised-prompt" class="code"></pre></details>
+      </div>
+      <div id="tab-suite" class="tab-panel hidden"><div id="suite"></div></div>
+      <div id="tab-trace" class="tab-panel hidden"><div id="trace-log" class="log"></div></div>
+
+      <p id="run-meta" class="hint"></p>
+    </div>
+  </section>
+</main>
+<footer class="footer">EvalGuard · Built with FastAPI, Pydantic, httpx · Demo data uses fictional US companies.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
